@@ -1,0 +1,183 @@
+---
+description:
+globs:
+alwaysApply: false
+---
+Hospital Market Intelligence Platform — Cursor Project Brief (Open Data Only)
+
+ROLE
+Act as a senior data/platform engineer working in Cursor. Your job is to scaffold and deliver a minimal yet end-to-end working platform that ingests open hospital-segment data daily, normalizes it, computes rankings for commercial use cases, and produces a concise daily digest.
+
+CONTEXT AND CONSTRAINTS
+• Data scope: open sources only (Russian hospital segment focus).
+• Primary use cases:
+
+Rank (Molecule/INN or Trade Name or ATC, Manufacturer, Region) by opportunity.
+
+Rank (Healthcare Facility, Molecule) by descending purchase volume for sales outreach.
+• The platform must research a growing list of resources using MCP Playwright. The list of resources will be provided and will grow.
+• The platform must build a daily digest from a configurable list of questions that will change over time.
+• Tech stack: Streamlit (UI), Docker (compose), ClickHouse (facts/analytics), PostgreSQL (metadata/config/raw), Redis (cache/queues), Superset (analytics dashboards).
+• Security: no proprietary or private data; respect robots.txt and rate limits; store only public information.
+• Goal: minimal platform to evaluate usefulness; prioritize clarity, observability, and testability over feature breadth.
+
+TOP-LEVEL OBJECTIVES
+
+Implement a modular MCP Playwright harvester that visits and parses a curated, extensible resource list; normalize entities and persist to storage.
+
+Compute market metrics and rankings aligned with hospital tenders and awards.
+
+Produce a daily digest answering configurable questions via scheduled queries.
+
+Expose a simple Streamlit UI for rankings and a Superset dashboard for drill-down.
+
+Package everything in Docker and document one-command spin-up and a test run.
+
+SCOPE OF FEATURES (PHASED)
+Phase 0 — Repository, quality gates, and conventions
+• Create a monorepo with clear service boundaries and a written CONTRIBUTING guide (conventional commits, pre-commit hooks, lint/format, basic unit test scaffolding).
+• Define a top-level “README: Minimal Runbook” with prerequisites and a single command to start the stack.
+• All secrets via environment variables (sample env file included). Do not hardcode credentials or tokens.
+
+Phase 1 — Data contracts and open-data mapping
+• Canonical entities (describe in docs, then enforce via schema migrations and data checks):
+— Molecule: INN, Trade Name, ATC code(s), synonyms map.
+— Manufacturer: legal name, country, normalized aliases.
+— Region: official code (OKATO/ISO), name, hierarchy.
+— Healthcare Facility (LPU): name, OGRN/INN if present publicly, region.
+— Tender/Procurement: source system, tender id, lot id, buyer (LPU or regional authority), item text, inferred molecule/ATC, quantity, unit, unit price, total value (award), supplier (distributor/manufacturer), award date, status, contract period.
+— Event: new generic registrations, regulatory changes, sanctions/shortage notes, with source URL and timestamp.
+• Data quality rules: normalization of names (manufacturers, LPU), ATC validation, deduplication across sources, robust identifier strategy, basic anomaly checks (e.g., negative or zero prices filtered or flagged).
+
+Phase 2 — MCP Playwright harvesting (resource-adapters architecture)
+• Implement resource adapters (Strategy pattern) driven by a “resources list” configuration. Each adapter defines: start URLs, query patterns, navigation strategy, selectors, pagination rules, and extraction fields.
+• Persist raw snapshots (HTML or structured extracts) with minimal metadata and hash for deduplication; store provenance (URL, retrieved at, adapter name).
+• Parse to canonical records and push to PostgreSQL (raw and metadata) and ClickHouse (fact tables) via an ingestion pipeline.
+• Error handling: retries with backoff, circuit breakers per resource, parsing error logs, and metrics counters.
+• Respect robots.txt and polite crawling (per-site rate limits).
+• The resources list is user-editable; hot-reload or pick up changes on next run without code edits.
+
+Phase 3 — Metrics and rankings
+• For Task 1 (Molecule/Manufacturer/Region): compute monthly and quarterly hospital market shares and trends from awarded tender values and/or quantities. Detect “underperforming incumbent distributor” situations by comparing distributor shares against rolling 12-month baselines and regional peers.
+• Add indicators: concentration (HHI), tender renewal windows (based on contract periods), regulatory/generic-entry signals from GRLS and related registries, seasonality flags (based on historical month-over-month patterns), and simple sanction/shortage markers from public notices.
+• Produce a composite “Opportunity Score” (configurable weights): default example includes underperformance gap, concentration penalty (higher HHI lowers score), pending tender renewals boost, generic-entry likelihood boost, and seasonality uplift where relevant. Weights are defined in a human-readable config file and loaded at runtime.
+• For Task 2 (LPU × Molecule): compute a “Sales Outreach Score” dominated by awarded volume over the last 12 months at the LPU for the target molecule, adjusted by competition intensity (1 − normalized HHI) and upcoming tender windows. Prioritize strictly by volume if ties occur.
+
+Phase 4 — Daily digest engine
+• Maintain a “questions list” configuration. Each question has: id, natural language text, an associated query template or procedure, and output rendering hints.
+• On a daily schedule, execute all active questions against ClickHouse, compose a Markdown digest (title, date, per-question section with key numbers, deltas, top-N items, and source links), store the artifact, and expose it in the UI.
+• Include a minimal alerting rule set: flag sharp drops in awarded volumes not explained by seasonality and surface newly detected generic registrations.
+
+Phase 5 — UI and analytics
+• Streamlit:
+— Page 1: Task 1 ranking table with filters (INN/Trade/ATC, manufacturer, region, period), Opportunity Score breakdown, and links to source tenders.
+— Page 2: Task 2 ranking table (LPU × Molecule) with awarded volume, HHI, renewal window proximity, and provenance links.
+— Page 3: Daily Digest viewer with download as Markdown and CSV exports for underlying tables.
+• Superset: connect to ClickHouse and provide a minimal dashboard: market share trends and a concentration heatmap (Region × Molecule). Enable cross-filters.
+
+Phase 6 — Packaging, CI, and E2E test
+• Dockerize services and define a single command to run the full stack locally.
+• Provide a synthetic “quickstart” dataset harvested from a tiny subset of resources to validate the pipeline.
+• Add CI steps: lint, unit tests, schema checks, a smoke ingestion run (mocked or low-volume), and a headless Streamlit health check.
+
+NON-GOALS (FOR NOW)
+• No closed or paid datasets (e.g., IQVIA/DSM paid panels).
+• No internal CRM, margin, or shipment integrations.
+• No advanced ML; rely on deterministic scores and simple seasonal heuristics.
+
+CONFIGURATIONS (DESCRIBE AND IMPLEMENT, NO HARD-CODING)
+• resources list: for each source include name, base URL, robots policy note, access method, entry points, supported queries (e.g., molecule, ATC, date range), rate limits, and the adapter to use.
+• questions list: a catalog of daily-digest questions with human description, the analytic routine they map to, parameters, and output layout hints.
+• scoring weights: a readable file defining weights and thresholds for Task 1 and Task 2 scores.
+• normalization dictionaries: synonyms for molecules, ATC mappings, manufacturer alias rules, and region code maps.
+
+DATA FLOW (HIGH-LEVEL)
+Resources list → MCP Playwright harvesters → raw snapshot store (PostgreSQL) → parsers/normalizers → fact tables (ClickHouse) + dimensions (PostgreSQL) → metrics and scores (ClickHouse materialized views or batch jobs) → Streamlit and Superset → Daily digest builder.
+
+DATA QUALITY, LOGGING, OBSERVABILITY
+• Implement validation checks (ATC code validity, nonnegative prices, plausible quantities).
+• Log per-resource success/failure, parse error samples, and timing.
+• Provide a small operational status panel in Streamlit (last run time per resource, items harvested, failures).
+• Document a data lineage note per metric, with the exact ClickHouse query fragment.
+
+ACCEPTANCE CRITERIA (DEFINITION OF DONE)
+
+With only open data and a short resources list, the platform ingests at least several recent tenders and awards for hospital segment items and normalizes Molecule/Manufacturer/Region/LPU entities.
+
+Task 1 ranking page displays an Opportunity Score with decomposed contributors and links back to at least one tender per row.
+
+Task 2 ranking page lists LPU × Molecule by awarded volume (12 months), shows HHI and renewal proximity, and links to the underlying public source.
+
+Daily digest produces a dated Markdown artifact answering at least three configured questions and is viewable in the UI.
+
+Superset connects to ClickHouse and renders a minimal market share trend and a concentration view.
+
+Everything runs via Docker on a clean machine with documented steps and sample configs.
+
+WORKING AGREEMENTS FOR CURSOR
+• Before coding, generate a concise high-level plan with tasks broken into atomic commits.
+• After each feature, run tests, then commit with conventional messages referencing the feature (e.g., feat(ingest): add GRLS adapter).
+• If a resource requires anti-bot handling outside Playwright’s acceptable limits or violates robots rules, skip it and leave a TODO with justification.
+• Prefer pure Python standard libraries and widely used packages already available in the environment; avoid adding heavy dependencies without justification.
+• Keep configuration editable by non-developers; fail gracefully on missing configs and provide defaults.
+
+TEST PLAN (MINIMAL)
+• Unit tests for parsers with fixture HTML snippets.
+• Adapter integration smoke tests against a very small query window.
+• Data contract tests: schema presence, primary keys, and not-null constraints for critical fields.
+• Metric sanity checks (e.g., HHI bounded between 0 and 1 when normalized).
+• E2E: run harvest → parse → store → compute → Streamlit pages load with nonempty tables → daily digest file created.
+
+KEY OPEN DATA SOURCES (FOR MCP PLAYWRIGHT ADAPTERS; USE ONLY WHAT IS LEGALLY ACCESSIBLE)
+• EIS Zakupki (Russian government procurement portal) — tender notices, awards, contracts.
+• Roszdravnadzor GRLS (state register of medicines) — registrations and generic entries.
+• Rosstat open data — population/region context (optional for normalization).
+• EGRUL/Taxpayer registries for public company identifiers (OGRN/INN) when exposed.
+• Additional public registries or official regional health portals that legally publish procurement results.
+Note: capture exact source URLs in provenance fields for every record.
+
+RANKING METHODOLOGY NOTES
+• Market share is computed from hospital awards (prefer total award value; quantity used when prices are missing).
+• HHI = sum of squared supplier market shares in a relevant slice; normalize to 0–1 for scoring.
+• Seasonality: compute month-over-month baselines per molecule and region using at least two years if available (fallback to moving averages).
+• Underperformance detection: flag a supplier’s share drop versus its 12-month trailing average and versus a regional median trend.
+• Generic-entry signal: when GRLS publishes new registrations that map to a molecule/ATC, increase opportunity where incumbent is branded/originator.
+• For Task 2, prioritize by last-12-months awarded volume; break ties with lower HHI and nearer renewal windows.
+
+DELIVERABLES CHECKLIST
+• Repository with documented services and a single command to run the stack.
+• Sample configurations for resources list, questions list, scoring weights, and dictionaries.
+• A minimal Streamlit app with three pages (Task 1, Task 2, Digest).
+• A Superset connection and one lightweight dashboard.
+• A short “Ops Notes” section: how to add a new resource, a new digest question, and a new score component.
+
+REFERENCES (DOCUMENTATION)
+• Cursor: https://www.cursor.com/
+
+• Model Context Protocol (MCP): https://modelcontextprotocol.io/
+
+• Playwright: https://playwright.dev/
+
+• Streamlit: https://docs.streamlit.io/
+
+• Docker: https://docs.docker.com/
+
+• ClickHouse: https://clickhouse.com/docs/
+
+• Apache Superset: https://superset.apache.org/docs/
+
+• PostgreSQL: https://www.postgresql.org/docs/
+
+• Redis: https://redis.io/docs/
+
+• EIS Zakupki: https://zakupki.gov.ru/
+
+• GRLS (Roszdravnadzor): https://grls.rosminzdrav.ru/
+
+• Rosstat open data: https://rosstat.gov.ru/opendata/
+
+
+Use ports:
+streamlit - 8503
+superset - 8891
+all other services: default port + 3

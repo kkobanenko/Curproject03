@@ -1,0 +1,72 @@
+{
+  "questions": [
+    {
+      "id": "top_opportunities",
+      "title": "Топ-10 возможностей по Opportunity Score",
+      "description": "Рейтинг молекул/производителей/регионов с наивысшим Opportunity Score",
+      "query_template": "SELECT molecule_name, manufacturer_name, region_name, opportunity_score FROM opportunity_rankings ORDER BY opportunity_score DESC LIMIT 10",
+      "output_type": "table",
+      "columns": ["Молекула", "Производитель", "Регион", "Opportunity Score"],
+      "enabled": true,
+      "priority": 1
+    },
+    {
+      "id": "top_sales_targets", 
+      "title": "Топ-10 целей для продаж",
+      "description": "ЛПУ × Молекула с наивысшим Sales Outreach Score",
+      "query_template": "SELECT lpu_name, molecule_name, awarded_volume, sales_outreach_score FROM sales_outreach_rankings ORDER BY sales_outreach_score DESC LIMIT 10",
+      "output_type": "table",
+      "columns": ["ЛПУ", "Молекула", "Объем закупок", "Sales Outreach Score"],
+      "enabled": true,
+      "priority": 2
+    },
+    {
+      "id": "market_concentration",
+      "title": "Концентрация рынка по регионам",
+      "description": "Средний HHI по регионам для выявления монополизации",
+      "query_template": "SELECT region_name, AVG(hhi) as avg_hhi, COUNT(DISTINCT molecule_name) as molecules FROM market_metrics GROUP BY region_name ORDER BY avg_hhi DESC",
+      "output_type": "table", 
+      "columns": ["Регион", "Средний HHI", "Количество молекул"],
+      "enabled": true,
+      "priority": 3
+    },
+    {
+      "id": "contract_renewals",
+      "title": "Ближайшие обновления контрактов",
+      "description": "Контракты, заканчивающиеся в ближайшие 3 месяца",
+      "query_template": "SELECT lpu_name, molecule_name, contract_end_date, contract_value FROM contracts WHERE contract_end_date BETWEEN NOW() AND NOW() + INTERVAL 3 MONTH ORDER BY contract_end_date",
+      "output_type": "table",
+      "columns": ["ЛПУ", "Молекула", "Дата окончания", "Стоимость контракта"],
+      "enabled": true,
+      "priority": 4
+    },
+    {
+      "id": "new_generics",
+      "title": "Новые генерики в реестре",
+      "description": "Новые регистрации генерических препаратов за последние 30 дней",
+      "query_template": "SELECT molecule_name, manufacturer_name, registration_date FROM grls_registrations WHERE registration_date >= NOW() - INTERVAL 30 DAY AND is_generic = true ORDER BY registration_date DESC",
+      "output_type": "table",
+      "columns": ["Молекула", "Производитель", "Дата регистрации"],
+      "enabled": true,
+      "priority": 5
+    },
+    {
+      "id": "volume_trends",
+      "title": "Тренды объемов закупок",
+      "description": "Изменение объемов закупок по сравнению с предыдущим месяцем",
+      "query_template": "SELECT molecule_name, region_name, current_month_volume, prev_month_volume, (current_month_volume - prev_month_volume) / prev_month_volume * 100 as volume_change_pct FROM volume_trends WHERE ABS((current_month_volume - prev_month_volume) / prev_month_volume) > 0.1 ORDER BY ABS(volume_change_pct) DESC LIMIT 10",
+      "output_type": "table",
+      "columns": ["Молекула", "Регион", "Текущий месяц", "Предыдущий месяц", "Изменение %"],
+      "enabled": true,
+      "priority": 6
+    }
+  ],
+  "digest_settings": {
+    "title_template": "Ежедневный дайджест рынка больничного сегмента - {date}",
+    "max_items_per_question": 10,
+    "include_charts": true,
+    "include_summary": true,
+    "output_format": "markdown",
+    "timezone": "Europe/Moscow"
+  }
+}

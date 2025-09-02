@@ -1,0 +1,134 @@
+{
+  "opportunity_score": {
+    "description": "Весовая схема для вычисления Opportunity Score",
+    "weights": {
+      "market_share": {
+        "value": 0.30,
+        "description": "Доля рынка и тренды",
+        "calculation": "normalized_market_share * trend_multiplier"
+      },
+      "hhi": {
+        "value": 0.20,
+        "description": "Концентрация поставщиков (HHI)",
+        "calculation": "(1 - normalized_hhi) * concentration_penalty"
+      },
+      "contract_renewal": {
+        "value": 0.25,
+        "description": "Близость к обновлению контрактов",
+        "calculation": "renewal_proximity_score * contract_value_multiplier"
+      },
+      "regulatory": {
+        "value": 0.15,
+        "description": "Регуляторные изменения и генерики",
+        "calculation": "regulatory_score * generic_entry_boost"
+      },
+      "seasonality": {
+        "value": 0.10,
+        "description": "Сезонность и исторические паттерны",
+        "calculation": "seasonality_score * historical_pattern_multiplier"
+      }
+    },
+    "thresholds": {
+      "high_opportunity": 0.7,
+      "medium_opportunity": 0.4,
+      "low_opportunity": 0.2
+    },
+    "normalization": {
+      "market_share": {
+        "min": 0.0,
+        "max": 1.0,
+        "method": "min_max"
+      },
+      "hhi": {
+        "min": 0.0,
+        "max": 1.0,
+        "method": "min_max"
+      },
+      "contract_renewal": {
+        "min": 0.0,
+        "max": 1.0,
+        "method": "min_max"
+      }
+    }
+  },
+  "sales_outreach_score": {
+    "description": "Весовая схема для вычисления Sales Outreach Score",
+    "weights": {
+      "volume": {
+        "value": 0.60,
+        "description": "Объем закупок за последние 12 месяцев",
+        "calculation": "normalized_volume * volume_trend_multiplier"
+      },
+      "competition": {
+        "value": 0.25,
+        "description": "Интенсивность конкуренции",
+        "calculation": "(1 - normalized_hhi) * competition_multiplier"
+      },
+      "renewal_proximity": {
+        "value": 0.15,
+        "description": "Близость к обновлению тендеров",
+        "calculation": "renewal_proximity_score * urgency_multiplier"
+      }
+    },
+    "thresholds": {
+      "high_priority": 0.8,
+      "medium_priority": 0.5,
+      "low_priority": 0.3
+    },
+    "normalization": {
+      "volume": {
+        "min": 0.0,
+        "max": 1.0,
+        "method": "log_normal"
+      },
+      "competition": {
+        "min": 0.0,
+        "max": 1.0,
+        "method": "min_max"
+      },
+      "renewal_proximity": {
+        "min": 0.0,
+        "max": 1.0,
+        "method": "exponential_decay"
+      }
+    }
+  },
+  "hhi_calculation": {
+    "description": "Настройки для вычисления HHI (Herfindahl-Hirschman Index)",
+    "time_window": "12_months",
+    "normalization_method": "min_max",
+    "market_definition": {
+      "geographic": "region",
+      "product": "molecule",
+      "time": "monthly"
+    }
+  },
+  "trend_calculation": {
+    "description": "Настройки для вычисления трендов",
+    "baseline_period": "12_months",
+    "comparison_period": "3_months",
+    "seasonality_adjustment": true,
+    "outlier_detection": {
+      "enabled": true,
+      "method": "iqr",
+      "threshold": 1.5
+    }
+  },
+  "contract_renewal": {
+    "description": "Настройки для анализа обновления контрактов",
+    "warning_period": "3_months",
+    "critical_period": "1_month",
+    "value_multiplier": {
+      "high_value": 1.5,
+      "medium_value": 1.0,
+      "low_value": 0.8
+    }
+  },
+  "regulatory_signals": {
+    "description": "Настройки для регуляторных сигналов",
+    "generic_entry_boost": 0.3,
+    "new_registration_window": "30_days",
+    "sanction_penalty": -0.2,
+    "shortage_penalty": -0.1
+  }
+}

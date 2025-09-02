@@ -1,0 +1,114 @@
+version: '3.8'
+
+services:
+  # PostgreSQL для метаданных и конфигурации
+  postgresql:
+    image: postgres:15-alpine
+    container_name: hospital_market_postgresql
+    environment:
+      POSTGRES_DB: hospital_market
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgresql_data:/var/lib/postgresql/data
+      - ./migrations/postgresql:/docker-entrypoint-initdb.d
+    networks:
+      - hospital_market_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ClickHouse для аналитики
+  clickhouse:
+    image: clickhouse/clickhouse-server:23.8
+    container_name: hospital_market_clickhouse
+    environment:
+      CLICKHOUSE_DB: hospital_market
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse}
+    ports:
+      - "8126:8123"
+      - "9000:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./migrations/clickhouse:/docker-entrypoint-initdb.d
+    networks:
+      - hospital_market_network
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8123/ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis для кэширования и очередей
+  redis:
+    image: redis:7-alpine
+    container_name: hospital_market_redis
+    ports:
+      - "6382:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - hospital_market_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Apache Superset для дашбордов
+  superset:
+    image: apache/superset:3.0.0
+    container_name: hospital_market_superset
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-your-secret-key}
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+    ports:
+      - "8891:8088"
+    volumes:
+      - ./config/superset:/app/pythonpath
+    depends_on:
+      - postgresql
+      - clickhouse
+    networks:
+      - hospital_market_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8088/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Инициализация Superset
+  superset-init:
+    image: apache/superset:3.0.0
+    container_name: hospital_market_superset_init
+    depends_on:
+      - superset
+    environment:
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-your-secret-key}
+    command: >
+      bash -c "
+        superset db upgrade &&
+        superset fab create-admin
+          --username admin
+          --firstname Admin
+          --lastname User
+          --email admin@example.com
+          --password admin &&
+        superset init
+      "
+    networks:
+      - hospital_market_network
+
+volumes:
+  postgresql_data:
+  clickhouse_data:
+  redis_data:
+
+networks:
+  hospital_market_network:
+    driver: bridge

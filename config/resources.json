@@ -1,0 +1,93 @@
+{
+  "resources": [
+    {
+      "id": "eis_zakupki",
+      "name": "EIS Zakupki",
+      "description": "Единая информационная система в сфере закупок",
+      "base_url": "https://zakupki.gov.ru",
+      "adapter": "EisZakupkiAdapter",
+      "robots_policy": "Respect robots.txt with 1 second delay between requests",
+      "rate_limit": {
+        "requests_per_minute": 60,
+        "delay_between_requests": 1000
+      },
+      "entry_points": [
+        {
+          "name": "tender_search",
+          "url": "https://zakupki.gov.ru/epz/main/public/home.html",
+          "method": "GET"
+        }
+      ],
+      "supported_queries": [
+        "molecule",
+        "atc_code", 
+        "date_range",
+        "region",
+        "buyer"
+      ],
+      "enabled": true,
+      "priority": 1
+    },
+    {
+      "id": "grls",
+      "name": "GRLS",
+      "description": "Государственный реестр лекарственных средств",
+      "base_url": "https://grls.rosminzdrav.ru",
+      "adapter": "GrlsAdapter", 
+      "robots_policy": "Respect robots.txt with 2 second delay between requests",
+      "rate_limit": {
+        "requests_per_minute": 30,
+        "delay_between_requests": 2000
+      },
+      "entry_points": [
+        {
+          "name": "search",
+          "url": "https://grls.rosminzdrav.ru/grls.aspx",
+          "method": "GET"
+        }
+      ],
+      "supported_queries": [
+        "inn",
+        "trade_name",
+        "atc_code",
+        "manufacturer"
+      ],
+      "enabled": true,
+      "priority": 2
+    },
+    {
+      "id": "egrul",
+      "name": "EGRUL",
+      "description": "Единый государственный реестр юридических лиц",
+      "base_url": "https://egrul.nalog.ru",
+      "adapter": "EgrulAdapter",
+      "robots_policy": "Respect robots.txt with 1 second delay between requests", 
+      "rate_limit": {
+        "requests_per_minute": 60,
+        "delay_between_requests": 1000
+      },
+      "entry_points": [
+        {
+          "name": "search",
+          "url": "https://egrul.nalog.ru/index.html",
+          "method": "GET"
+        }
+      ],
+      "supported_queries": [
+        "ogrn",
+        "inn",
+        "company_name"
+      ],
+      "enabled": true,
+      "priority": 3
+    }
+  ],
+  "global_settings": {
+    "default_timeout": 30000,
+    "retry_attempts": 3,
+    "retry_delay": 5000,
+    "user_agent": "Hospital-Market-Intelligence-Bot/1.0",
+    "respect_robots_txt": true,
+    "max_concurrent_requests": 5
+  }
+}
